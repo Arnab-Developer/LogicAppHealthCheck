@@ -19,15 +19,28 @@ jobs:
     - name: Test      
       shell: pwsh
       run: |
-        # workaround of issue #1
-        # https://github.com/Arnab-Developer/LogicAppHealthCheck/issues/1
-        Set-PSRepository -Name 'PSGallery' -InstallationPolicy Trusted  
-        Install-Module -Name Az.LogicApp
-        Set-PSRepository -Name 'PSGallery' -InstallationPolicy Untrusted
-        try { Get-AzLogicApp }
-        catch { }
+        $ErrorActionPreference = 'Stop'
 
+        # Verify script parses and passes metadata validation BEFORE Az.LogicApp is installed or loaded (Issue #1)
         Test-ScriptFileInfo -Path Check-LogicAppHealth.ps1 | Format-List
+
+        # Functional smoke test using mocked Az.LogicApp cmdlets in an unloaded session
+        function Get-AzLogicApp {
+          param([string]$ResourceGroupName)
+          [PSCustomObject]@{ Name = 'DemoLogicAppName'; ResourceGroupName = $ResourceGroupName }
+        }
+        function Get-AzLogicAppRunHistory {
+          param([string]$ResourceGroupName, [string]$Name)
+          [PSCustomObject]@{
+            StartTime = [DateTime]'2021-06-28T10:16:49Z'
+            EndTime   = [DateTime]'2021-06-28T10:16:50Z'
+            Status    = 'Succeeded'
+          }
+        }
+        $output = (& ./Check-LogicAppHealth.ps1 -ResourceGroupName 'rg-demo' 6>&1) -join "`n"
+        if ($output -notmatch 'DemoLogicAppName' -or $output -notmatch 'Succeeded') {
+          throw "Unexpected script output: $output"
+        }
 
   powershell-gallery-push:    
     name: PowerShell gallery push

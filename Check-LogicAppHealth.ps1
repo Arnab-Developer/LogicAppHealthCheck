@@ -8,7 +8,6 @@
 .DESCRIPTION Check logic apps health on Azure
 #>
 
-using namespace Microsoft.Azure.Management.Logic.Models
 using namespace System.Collections.Generic
 
 param(
@@ -38,7 +37,7 @@ class LogicAppRepo {
     }
 
     [IEnumerable[LogicAppModel]] GetByResourceGroup() {
-        [IEnumerable[Workflow]] $logicApps = Get-AzLogicApp -ResourceGroupName $this.RgName
+        $logicApps = @(Get-AzLogicApp -ResourceGroupName $this.RgName | Where-Object { $null -ne $_ })
         [IEnumerable[LogicAppModel]] $logicAppModels = [List[LogicAppModel]]::new()
         foreach ($logicApp in $logicApps) {
             $logicAppModel = [LogicAppModel]::new()
@@ -51,8 +50,8 @@ class LogicAppRepo {
     }
 
     [IEnumerable[LogicAppRunHistoryModel]] GetRunHistoryByName([string] $logicAppName) {
-        [WorkflowRun[]] $workflowRuns = Get-AzLogicAppRunHistory -ResourceGroupName $this.RgName `
-            -Name $logicAppName | Sort-Object -Property StartTime -Descending | Select-Object -First 10
+        $workflowRuns = @(Get-AzLogicAppRunHistory -ResourceGroupName $this.RgName `
+            -Name $logicAppName | Where-Object { $null -ne $_ } | Sort-Object -Property StartTime -Descending | Select-Object -First 10)
             
         [IEnumerable[LogicAppRunHistoryModel]] $logicAppRunHistoryModels `
             = [List[LogicAppRunHistoryModel]]::new() 
@@ -88,6 +87,13 @@ function PrintResult([IEnumerable[LogicAppModel]] $logicAppModels) {
             Write-Host -Object @($runHistory.StartTime, $runHistory.EndTime, $runHistory.Status) -Separator "  "
 	    }
         Write-Host -Object @("")
+    }
+}
+
+if (-not (Get-Module -Name 'Az.LogicApp')) {
+    if ((Get-Module -ListAvailable -Name 'Az.LogicApp') -or
+        (-not (Get-Command -Name 'Get-AzLogicApp' -ErrorAction SilentlyContinue))) {
+        Import-Module -Name 'Az.LogicApp' -ErrorAction Stop
     }
 }
 
